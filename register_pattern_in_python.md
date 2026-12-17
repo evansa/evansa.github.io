@@ -1,467 +1,372 @@
-import pypandoc
-
-markdown = r"""# The Register Pattern in Python: Building Extensible Systems Through Dynamic Object Registration
-
-## Introduction
-
-As software systems grow, maintaining flexibility and extensibility becomes increasingly important. A common challenge developers face is how to introduce new functionality without continuously modifying existing code.
-
-Imagine building a data processing application that supports multiple data sources. Initially, the application only needs to process CSV files. Over time, requirements change, and support for JSON, XML, and Excel files becomes necessary.
-
-A straightforward implementation might involve a growing collection of conditional statements:
-
-```python
-def get_processor(file_type: str):
-    if file_type == "csv":
-        return CSVProcessor()
-
-    if file_type == "json":
-        return JSONProcessor()
-
-    if file_type == "xml":
-        return XMLProcessor()
-
-    raise ValueError(f"Unsupported file type: {file_type}")
-```
-
-Although this approach works, it introduces a maintenance problem. Every time a new processor is introduced, the existing factory function must be modified.
-
-As the number of supported implementations increases, the function becomes harder to maintain and increasingly coupled to individual implementations.
-
-The **Register Pattern** offers an alternative.
-
-Instead of explicitly maintaining a central list of implementations, objects can register themselves dynamically with a registry. Other parts of the application can then discover and instantiate these objects without needing to know how they were registered or where their implementations reside.
-
-This article explores how the pattern works, how to implement it in Python, and why it is particularly useful when building extensible software.
-
-## 1. What is the Register Pattern?
-
-The Register Pattern is a design approach in which objects, classes, or components register themselves with a central registry.
-
-The registry acts as a directory of available implementations. Each implementation is associated with a unique identifier, usually a string, which can later be used to retrieve or instantiate it.
-
-For example, a registry might contain:
-
-```text
-Registry
-    |
-    |-- "csv"  -> CSVProcessor
-    |
-    |-- "json" -> JSONProcessor
-    |
-    |-- "xml"  -> XMLProcessor
-```
-
-When the application needs a particular processor, it looks up the corresponding entry in the registry.
-
-The important distinction is that the application does not need to know about every concrete implementation in advance.
-
-New implementations can be introduced and registered independently.
-
-This makes the Register Pattern particularly useful for plugin architectures, command handlers, serializers, payment providers, database adapters, and ETL processing systems.
-
-## 2. Understanding Dynamic Registration
-
-Dynamic registration means that implementations can add themselves to the registry at runtime rather than requiring developers to manually update a central collection.
-
-Python makes this relatively straightforward because classes are first-class objects. A class can be passed around, stored in a dictionary, and instantiated later.
-
-Consider a simple registry:
-
-```python
-class Registry:
-    def __init__(self):
-        self._registry = {}
-
-    def register(self, name: str, implementation: type):
-        self._registry[name] = implementation
-
-    def get(self, name: str):
-        return self._registry[name]
-```
-
-We can now register different implementations:
-
-```python
-class CSVProcessor:
-    pass
-
-
-class JSONProcessor:
-    pass
-
-
-registry = Registry()
-
-registry.register("csv", CSVProcessor)
-registry.register("json", JSONProcessor)
-```
-
-Retrieving an implementation is straightforward:
-
-```python
-processor_class = registry.get("csv")
-
-processor = processor_class()
-```
-
-Notice that we registered the class itself rather than an instance of the class.
-
-This is important because it allows the registry to create new instances whenever they are needed.
-
-The registry is effectively storing references to objects that can be instantiated later.
-
-## 3. Automating Registration with Class Decorators
-
-Although the previous example works, it still requires developers to explicitly call `register()` whenever a new implementation is introduced.
-
-We can improve this by using Python decorators.
-
-A decorator allows us to execute registration logic when a class is defined.
-
-First, let's introduce a shared registry:
-
-```python
-class Registry:
-    _implementations = {}
-
-    @classmethod
-    def register(cls, name: str):
-        def decorator(implementation: type):
-            cls._implementations[name] = implementation
-            return implementation
-
-        return decorator
-
-    @classmethod
-    def get(cls, name: str):
-        return cls._implementations[name]
-```
-
-We can now register implementations using a decorator:
-
-```python
-@Registry.register("csv")
-class CSVProcessor:
-    def process(self):
-        print("Processing CSV")
-
-
-@Registry.register("json")
-class JSONProcessor:
-    def process(self):
-        print("Processing JSON")
-```
-
-Something interesting happens when Python encounters these decorators.
-
-The class is created, passed to the decorator, and automatically added to the registry.
-
-Conceptually, this:
-
-```python
-@Registry.register("csv")
-class CSVProcessor:
-    pass
-```
-
-is equivalent to:
-
-```python
-class CSVProcessor:
-    pass
-
-
-CSVProcessor = Registry.register("csv")(CSVProcessor)
-```
-
-The decorator registers the class and returns it, allowing the original class definition to remain usable.
-
-We can retrieve implementations without explicitly registering them:
-
-```python
-processor_class = Registry.get("csv")
-
-processor = processor_class()
-processor.process()
-```
-
-Output:
-
-```text
-Processing CSV
-```
-
-This is dynamic registration through class decorators.
-
-## 4. Taking It Further: Automatic Registration Through Inheritance
-
-Another interesting approach is to use Python's `__init_subclass__` method.
-
-This special method is called automatically whenever a class inherits from a particular base class.
-
-We can use it to register subclasses as soon as they are defined.
-
-```python
-class Processor:
-    registry = {}
-
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
-
-        name = getattr(cls, "name", None)
-
-        if name:
-            Processor.registry[name] = cls
-
-    def process(self):
-        raise NotImplementedError
-```
-
-Now, let's define some implementations:
-
-```python
-class CSVProcessor(Processor):
-    name = "csv"
-
-    def process(self):
-        print("Processing CSV")
-
-
-class JSONProcessor(Processor):
-    name = "json"
-
-    def process(self):
-        print("Processing JSON")
-```
-
-Without explicitly calling a registration method, both subclasses are automatically added to the registry.
-
-We can inspect the registry:
-
-```python
-print(Processor.registry)
-```
-
-Conceptually, the result is:
-
-```text
-{
-    "csv": CSVProcessor,
-    "json": JSONProcessor
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Register Pattern: Adding Objects to Your System Dynamically</title>
+<meta name="description" content="A practical guide to the register (registry) pattern: how objects can register themselves dynamically through decorators, subclass hooks and plugin discovery, and the pitfalls to avoid.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="The Register Pattern: Adding Objects to Your System Dynamically">
+<meta property="og:description" content="A practical guide to the register (registry) pattern: how objects can register themselves dynamically through decorators, subclass hooks and plugin discovery, and the pitfalls to avoid.">
+<style>
+:root {
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --ink: #1c2430;
+  --muted: #5a6677;
+  --rule: #d8dee6;
+  --accent: #1d5f8a;
+  --code-bg: #eef2f6;
+  --code-ink: #1c2430;
+  --tok-kw: #7a3e9d;
+  --tok-str: #1a7f4b;
+  --tok-com: #7b8798;
+  --tok-fn: #1d5f8a;
+  --tok-num: #b35a00;
+  --serif: "Charter", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
 }
-```
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171e;
+    --surface: #171d26;
+    --ink: #e4e9f0;
+    --muted: #9aa6b6;
+    --rule: #2a3340;
+    --accent: #6cb4e4;
+    --code-bg: #0d1218;
+    --code-ink: #dbe3ee;
+    --tok-kw: #c39be0;
+    --tok-str: #7fd3a1;
+    --tok-com: #75839a;
+    --tok-fn: #7cc0ee;
+    --tok-num: #f0a860;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171e;
+  --surface: #171d26;
+  --ink: #e4e9f0;
+  --muted: #9aa6b6;
+  --rule: #2a3340;
+  --accent: #6cb4e4;
+  --code-bg: #0d1218;
+  --code-ink: #dbe3ee;
+  --tok-kw: #c39be0;
+  --tok-str: #7fd3a1;
+  --tok-com: #75839a;
+  --tok-fn: #7cc0ee;
+  --tok-num: #f0a860;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 1.5rem; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.1875rem;
+  line-height: 1.7;
+}
+
+.page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem 5rem;
+}
+
+header { margin-bottom: 3rem; padding-bottom: 2rem; border-bottom: 1px solid var(--rule); }
+h1 {
+  font-family: var(--sans);
+  font-size: clamp(2rem, 5.2vw, 2.9rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 750;
+  margin: 0 0 1rem;
+  text-wrap: balance;
+}
+.dek {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.3rem;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 0;
+}
+
+h2, h3 { font-family: var(--sans); line-height: 1.25; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; font-weight: 700; margin: 3.25rem 0 1rem; }
+h3 { font-size: 1.25rem; font-weight: 650; margin: 2.25rem 0 0.75rem; }
+
+p { margin: 0 0 1.25rem; }
+ul, ol { margin: 0 0 1.5rem; padding-left: 1.4rem; }
+li { margin-bottom: 0.5rem; padding-left: 0.2rem; }
+strong { font-weight: 700; }
+a { color: var(--accent); }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+figure.code { margin: 1.75rem 0 2rem; }
+figure.code figcaption {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+pre.hl {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  tab-size: 4;
+}
+pre.hl code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+.hl span[class^="k"] { color: var(--tok-kw); }
+.hl span[class^="s"] { color: var(--tok-str); }
+.hl span[class^="c"] { color: var(--tok-com); font-style: italic; }
+.hl span[class^="m"] { color: var(--tok-num); }
+.hl .nf, .hl .nc, .hl .nd, .hl .fm { color: var(--tok-fn); }
+.hl .nb, .hl .bp { color: var(--tok-num); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-We can now instantiate implementations dynamically:
+@media (max-width: 520px) {
+  body { font-size: 1.0625rem; }
+  .page { padding-top: 2.5rem; }
+  h2 { font-size: 1.4rem; }
+  .dek { font-size: 1.15rem; }
+}
+@media print {
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .page { max-width: none; padding: 0; }
+  pre.hl { white-space: pre-wrap; border: 1px solid #ccc; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+<article>
+<header>
+<h1>The Register Pattern: Adding Objects to Your System Dynamically</h1>
+<p class="dek">How a small lookup table can make your code open to extension without ever editing the core.</p>
+</header>
 
-```python
-processor_type = "json"
+<p>Every growing codebase eventually meets the same problem. You start with a handful of exporters, parsers, payment providers or commands, and a tidy <code>if/elif</code> chain picks the right one. Then a fifth arrives, then a tenth, and every new addition means reopening the same function and hoping you don’t break the others.</p>
 
-processor_class = Processor.registry[processor_type]
-processor = processor_class()
+<p>The <strong>register pattern</strong> (often called the <strong>registry pattern</strong>) is a simple way out. Instead of the core code knowing about every implementation, implementations announce themselves to a central registry, and the core code simply looks them up. In this article we’ll look at what the pattern is, how objects can be registered dynamically, and where it can go wrong.</p>
 
-processor.process()
-```
+<h2 id="what-is-it">What is the register pattern?</h2>
 
-Output:
+<p>At its heart, a registry is a shared mapping from a <strong>key</strong> to an <strong>object</strong>: usually a class, a factory function or a ready-made instance. It has two responsibilities:</p>
 
-```text
-Processing JSON
-```
+<ol>
+<li><strong>Registration:</strong> letting objects add themselves under a name.</li>
+<li><strong>Lookup:</strong> handing the right object back when someone asks for it by name.</li>
+</ol>
 
-This approach is particularly useful when building frameworks where developers are expected to extend functionality by creating new subclasses.
+<p>The core code depends only on the registry, never on the concrete implementations. That gives you the <strong>open/closed principle</strong> in practice: the system is open to extension (add a new implementation) but closed to modification (no existing code changes).</p>
 
-The framework handles registration automatically.
+<p>Here is the simplest possible version in Python:</p>
 
-## 5. Practical Example: Building a Plugin System
+<figure class="code"><figcaption>A minimal registry</figcaption><pre class="hl"><code><span class="k">class</span><span class="w"> </span><span class="nc">Registry</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_items</span> <span class="o">=</span> <span class="p">{}</span>
 
-Let's consider a more realistic scenario.
+    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is already registered"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">obj</span>
 
-Suppose we are building an ETL application that supports multiple data loaders.
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No object registered as </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
 
-Instead of writing conditional statements to determine which loader to use, we can create a registry of available loaders.
+    <span class="k">def</span><span class="w"> </span><span class="nf">names</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">)</span></code></pre></figure>
 
-First, define a common interface:
+<p>That is the whole idea. Everything else is about <em>how</em> and <em>when</em> objects get into that dictionary.</p>
 
-```python
-from abc import ABC, abstractmethod
+<h2 id="problem">A concrete problem</h2>
 
+<p>Imagine a tool that exports reports in different formats. The naive approach looks like this:</p>
 
-class Loader(ABC):
+<figure class="code"><figcaption>Selecting an exporter with if/elif</figcaption><pre class="hl"><code><span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="n">fmt</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"json"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">JsonExporter</span><span class="p">()</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"csv"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">CsvExporter</span><span class="p">()</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"xml"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">XmlExporter</span><span class="p">()</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">fmt</span><span class="p">)</span></code></pre></figure>
 
-    @abstractmethod
-    def load(self, records: list[dict]) -> None:
-        pass
-```
+<p>Every new format forces an edit to <code>export</code>. With a registry, that function becomes permanent:</p>
 
-Next, create a registry:
+<figure class="code"><figcaption>The same function, backed by a registry</figcaption><pre class="hl"><code><span class="n">exporters</span> <span class="o">=</span> <span class="n">Registry</span><span class="p">()</span>
 
-```python
-class LoaderRegistry:
-    _loaders = {}
+<span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="n">fmt</span><span class="p">):</span>
+    <span class="n">exporter_cls</span> <span class="o">=</span> <span class="n">exporters</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">fmt</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">exporter_cls</span><span class="p">()</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">report</span><span class="p">)</span></code></pre></figure>
 
-    @classmethod
-    def register(cls, name: str):
-        def decorator(loader: type[Loader]):
-            cls._loaders[name] = loader
-            return loader
+<p>Now the question is how <code>JsonExporter</code>, <code>CsvExporter</code> and friends get into <code>exporters</code>.</p>
 
-        return decorator
+<h2 id="four-ways">Four ways to register objects dynamically</h2>
 
-    @classmethod
-    def create(cls, name: str) -> Loader:
-        try:
-            loader_class = cls._loaders[name]
-        except KeyError:
-            raise ValueError(
-                f"Unknown loader: {name}"
-            ) from None
+<h3 id="manual">1. Manual registration</h3>
 
-        return loader_class()
-```
+<p>The most explicit approach is to call <code>register</code> yourself, typically at startup:</p>
 
-Now, implementations can register themselves:
+<figure class="code"><figcaption>Registering at startup</figcaption><pre class="hl"><code><span class="n">exporters</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"json"</span><span class="p">,</span> <span class="n">JsonExporter</span><span class="p">)</span>
+<span class="n">exporters</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"csv"</span><span class="p">,</span> <span class="n">CsvExporter</span><span class="p">)</span></code></pre></figure>
 
-```python
-@LoaderRegistry.register("database")
-class DatabaseLoader(Loader):
+<p>It’s easy to read and easy to debug, but you’ve moved the list of implementations rather than removed it. Someone still has to remember to add a line. It works well for small systems, and it is the right baseline to compare the others against.</p>
 
-    def load(self, records: list[dict]) -> None:
-        print(f"Loading {len(records)} records into database")
+<h3 id="decorator">2. Decorator-based registration</h3>
 
+<p>A decorator lets each class register itself at the point where it is defined, so the registration can’t drift away from the class:</p>
 
-@LoaderRegistry.register("api")
-class APILoader(Loader):
+<figure class="code"><figcaption>A registering decorator</figcaption><pre class="hl"><code><span class="k">class</span><span class="w"> </span><span class="nc">Registry</span><span class="p">:</span>
+    <span class="c1"># ...as before...</span>
 
-    def load(self, records: list[dict]) -> None:
-        print(f"Sending {len(records)} records to API")
-```
+    <span class="k">def</span><span class="w"> </span><span class="nf">decorator</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">wrap</span><span class="p">(</span><span class="n">obj</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">obj</span>  <span class="c1"># return the object unchanged</span>
+        <span class="k">return</span> <span class="n">wrap</span>
 
-The application can select a loader at runtime:
+<span class="n">exporters</span> <span class="o">=</span> <span class="n">Registry</span><span class="p">()</span>
 
-```python
-def execute_load(
-    destination: str,
-    records: list[dict]
-) -> None:
-    loader = LoaderRegistry.create(destination)
-    loader.load(records)
+<span class="nd">@exporters</span><span class="o">.</span><span class="n">decorator</span><span class="p">(</span><span class="s2">"json"</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">JsonExporter</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">):</span>
+        <span class="o">...</span>
 
+<span class="nd">@exporters</span><span class="o">.</span><span class="n">decorator</span><span class="p">(</span><span class="s2">"csv"</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">CsvExporter</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">):</span>
+        <span class="o">...</span></code></pre></figure>
 
-records = [
-    {"id": 1, "name": "Keyboard"},
-    {"id": 2, "name": "Digital Piano"},
-]
+<p>This is the most popular style in Python, and you’ll recognise it from web frameworks that use <code>@app.route("/path")</code> to register handlers. The decorator returns the original class untouched, so nothing else about it changes. The registration is a side effect that happens when the module is imported.</p>
 
-execute_load("database", records)
-execute_load("api", records)
-```
+<h3 id="subclass">3. Automatic registration through subclassing</h3>
 
-Output:
+<p>If your implementations share a base class, you can skip the decorator entirely. Python calls <code>__init_subclass__</code> every time a subclass is defined, which makes it a natural hook:</p>
 
-```text
-Loading 2 records into database
-Sending 2 records to API
-```
+<figure class="code"><figcaption>Registration through __init_subclass__</figcaption><pre class="hl"><code><span class="k">class</span><span class="w"> </span><span class="nc">Exporter</span><span class="p">:</span>
+    <span class="n">registry</span> <span class="o">=</span> <span class="p">{}</span>
 
-Notice that `execute_load()` has no knowledge of `DatabaseLoader` or `APILoader`.
+    <span class="k">def</span><span class="w"> </span><span class="nf">__init_subclass__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="o">/</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__init_subclass__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">name</span> <span class="ow">or</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">Exporter</span><span class="o">.</span><span class="n">registry</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> is already registered"</span><span class="p">)</span>
+        <span class="n">Exporter</span><span class="o">.</span><span class="n">registry</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">cls</span>
 
-It simply asks the registry for an implementation.
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
 
-If a new loader is introduced, such as an Azure Blob Storage loader, we only need to implement the class and register it.
+<span class="k">class</span><span class="w"> </span><span class="nc">JsonExporter</span><span class="p">(</span><span class="n">Exporter</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"json"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">):</span>
+        <span class="o">...</span>
 
-The existing execution logic does not need to change.
+<span class="k">class</span><span class="w"> </span><span class="nc">CsvExporter</span><span class="p">(</span><span class="n">Exporter</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"csv"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">):</span>
+        <span class="o">...</span></code></pre></figure>
 
-This is a practical demonstration of the Open/Closed Principle: software entities should be open for extension but closed for modification.
+<p>Defining the subclass <em>is</em> the registration. There’s nothing to forget, which makes this approach well suited to plugin-style architectures. Before <code>__init_subclass__</code> existed (Python 3.6), the same effect required a metaclass, and you will still see that in older code.</p>
 
-## 6. Why Use the Register Pattern?
+<h3 id="discovery">4. Discovery of plugins at runtime</h3>
 
-There are several advantages to using this approach.
+<p>So far every implementation has lived in code you control. The most dynamic form of registration finds implementations you have never seen. There are two common techniques.</p>
 
-**1. Extensibility**
+<p><strong>Scanning a package.</strong> Import every module in a directory so that their decorators or subclass hooks fire:</p>
 
-New implementations can be introduced without modifying existing application logic.
+<figure class="code"><figcaption>Importing every module in a package</figcaption><pre class="hl"><code><span class="kn">import</span><span class="w"> </span><span class="nn">importlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pkgutil</span>
 
-**2. Reduced coupling**
+<span class="kn">import</span><span class="w"> </span><span class="nn">myapp.exporters</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">exporters_pkg</span>
 
-The application depends on abstractions and registry lookups rather than concrete implementations.
+<span class="k">def</span><span class="w"> </span><span class="nf">load_builtin_exporters</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">module</span> <span class="ow">in</span> <span class="n">pkgutil</span><span class="o">.</span><span class="n">iter_modules</span><span class="p">(</span><span class="n">exporters_pkg</span><span class="o">.</span><span class="n">__path__</span><span class="p">):</span>
+        <span class="n">importlib</span><span class="o">.</span><span class="n">import_module</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">exporters_pkg</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">module</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></code></pre></figure>
 
-**3. Dynamic discovery**
+<p>Drop a new file into the <code>exporters</code> package and it is picked up automatically.</p>
 
-Implementations can register themselves when their modules are imported, making it easier to build plugin-based architectures.
+<p><strong>Entry points.</strong> For third-party plugins installed as separate packages, Python’s packaging metadata offers entry points. A plugin declares itself in its <code>pyproject.toml</code>:</p>
 
-**4. Centralised management**
+<figure class="code"><figcaption>pyproject.toml of the plugin</figcaption><pre class="hl"><code><span class="k">[project.entry-points.</span><span class="s2">"myapp.exporters"</span><span class="k">]</span>
+<span class="n">yaml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp_yaml.exporter:YamlExporter"</span></code></pre></figure>
 
-The registry provides a single place to discover available implementations.
+<p>and the host application discovers it without knowing the package exists:</p>
 
-**5. Cleaner application logic**
+<figure class="code"><figcaption>Loading plugins in the host application</figcaption><pre class="hl"><code><span class="kn">from</span><span class="w"> </span><span class="nn">importlib.metadata</span><span class="w"> </span><span class="kn">import</span> <span class="n">entry_points</span>
 
-Instead of maintaining long conditional statements or large factory functions, application code can delegate implementation selection to the registry.
+<span class="k">for</span> <span class="n">ep</span> <span class="ow">in</span> <span class="n">entry_points</span><span class="p">(</span><span class="n">group</span><span class="o">=</span><span class="s2">"myapp.exporters"</span><span class="p">):</span>
+    <span class="n">exporters</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ep</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">ep</span><span class="o">.</span><span class="n">load</span><span class="p">())</span></code></pre></figure>
 
-## 7. Things to Consider
+<p>Now anyone can <code>pip install myapp-yaml</code> and gain a new export format with zero changes to your application. This is how tools such as pytest and many command-line frameworks support plugins.</p>
 
-Although the Register Pattern is useful, it is not without trade-offs.
+<h2 id="more-than-classes">Registering more than classes</h2>
 
-**Import-time registration**
+<p>A registry can hold whatever suits your design:</p>
 
-Decorators and `__init_subclass__` execute when Python imports or defines classes. If a module containing an implementation is never imported, its registration code will never run.
+<ul>
+<li><strong>Classes</strong>, instantiated on demand, as above.</li>
+<li><strong>Factory functions</strong>, useful when construction needs arguments or configuration.</li>
+<li><strong>Instances</strong>, for stateless singletons such as validators or middleware.</li>
+<li><strong>Plain functions</strong>, as in command handlers or event listeners.</li>
+</ul>
 
-This is particularly important when building plugin systems. You need a mechanism to ensure that plugin modules are discovered and imported.
+<p>Storing classes or factories rather than instances usually gives you more flexibility, because the caller decides when (and how often) to construct them.</p>
 
-**Duplicate registrations**
+<h2 id="pitfalls">Pitfalls to watch for</h2>
 
-Two implementations might accidentally register themselves using the same identifier.
+<p>The register pattern is powerful, but its convenience hides some traps.</p>
 
-A production registry should decide whether duplicate registrations are allowed or should raise an exception.
+<p><strong>Registration depends on imports.</strong> With decorators and subclass hooks, a class is only registered if its module has actually been imported. If nothing imports <code>csv_exporter.py</code>, the <code>"csv"</code> format silently doesn’t exist. Make loading explicit, for example with a single <code>load_plugins()</code> call at startup, rather than relying on accidental imports.</p>
 
-**Global state**
+<p><strong>Name collisions.</strong> Two modules registering the same key should fail loudly, as our <code>register</code> method does, instead of one silently overwriting the other. If overriding is a feature, make it an explicit option.</p>
 
-A registry implemented using a class-level dictionary introduces shared mutable state. This can make tests harder to isolate and can create problems when multiple application instances need separate registries.
+<p><strong>Global state.</strong> A module-level registry is effectively a global variable. It makes tests leak into each other and makes behaviour depend on import order. Give your registry a way to be reset or copied in tests, or pass registries explicitly where practical.</p>
 
-For larger applications, an instance-based registry with explicit dependency injection may be preferable.
+<p><strong>Poor error messages.</strong> When a lookup fails, say what <em>is</em> available. <code>No exporter 'xlm'. Available: csv, json, xml</code> is far more helpful than a bare <code>KeyError</code>.</p>
 
-**Type safety**
+<p><strong>Thread safety.</strong> Most registries are filled once at startup and read many times afterwards, which is safe. If you register at runtime from multiple threads, guard writes with a lock.</p>
 
-A registry should validate that registered implementations satisfy the expected interface or protocol.
+<p><strong>Hidden control flow.</strong> Because registration is a side effect, newcomers may struggle to see where things come from. Good naming, documentation and a way to list registered items (<code>registry.names()</code>) go a long way.</p>
 
-Otherwise, an invalid implementation might be registered successfully and only fail much later when the application attempts to use it.
+<h2 id="when">When to use it, and when not to</h2>
 
-## Conclusion
+<p>Reach for a registry when you have a <strong>family of interchangeable implementations</strong> chosen by a name or type at runtime, and when you expect that family to grow, especially if others will contribute to it. Parsers, serializers, database backends, CLI commands, authentication providers and test fixtures are classic fits.</p>
 
-The Register Pattern provides a simple but powerful way to build extensible software.
+<p>Skip it when you have two or three implementations that rarely change. A plain <code>dict</code> or even an <code>if</code> statement is clearer, and indirection has a cost. A pattern that saves you from editing one function but makes the whole system harder to follow is not a good trade.</p>
 
-By allowing classes or objects to register themselves dynamically, applications can discover and instantiate implementations without maintaining explicit references to every concrete class.
+<h2 id="conclusion">Conclusion</h2>
 
-Python provides several mechanisms for implementing this pattern, including decorators, `__init_subclass__`, and ordinary registration methods.
+<p>The register pattern boils down to one small idea: let implementations announce themselves instead of making the core hunt for them. Whether you register by hand, with a decorator, through <code>__init_subclass__</code> or via runtime plugin discovery, the payoff is the same. New behaviour can be added without touching the code that uses it.</p>
 
-The choice depends on the complexity of the application and how much control is required over registration.
+<p>Start with the simplest approach that works, make registration explicit and loud when it goes wrong, and let the registry grow only as fast as your needs do.</p>
 
-For smaller applications, a simple dictionary-based registry might be sufficient. For larger systems, an instance-based registry with explicit interfaces, validation, and dependency injection can provide better control.
-
-Ultimately, the real value of the Register Pattern is not simply reducing the number of lines of code. It is creating a system where new functionality can be introduced with minimal disruption to existing components.
-
-That is what makes it a useful technique when designing maintainable, modular, and extensible software.
-
----
-
-## A Note on Terminology
-
-The Register Pattern is best understood as an architectural technique rather than a formally standardised Gang of Four (GoF) design pattern like Factory Method, Observer, or Strategy.
-
-It is also useful to distinguish between two related concepts:
-
-- **Dynamic registration:** An implementation adds itself to a registry.
-- **Dynamic discovery:** The application finds available implementations, potentially by scanning modules, loading entry points, or discovering plugins.
-
-You can register classes automatically with decorators, but that does not automatically mean Python will discover every plugin in your project.
-"""
-
-output_path = "/mnt/data/register-pattern-python.md"
-pypandoc.convert_text(
-    markdown,
-    "md",
-    format="md",
-    outputfile=output_path,
-    extra_args=["--standalone"],
-)
-print(f"Created: {output_path}")
+</article>
+</main>
+</body>
+</html>
